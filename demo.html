@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>File Upload Demo - Production Ready</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="upload-client.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 32px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .upload-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .upload-section h2 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 20px;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            margin-bottom: 15px;
+        }
+
+        .file-input-wrapper input[type=file] {
+            position: absolute;
+            left: -9999px;
+        }
+
+        .file-input-label {
+            display: inline-block;
+            padding: 12px 24px;
+            background: #667eea;
+            color: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+
+        .file-input-label:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        button {
+            padding: 12px 24px;
+            background: #764ba2;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 500;
+            margin-right: 10px;
+            margin-bottom: 10px;
+            transition: all 0.3s;
+        }
+
+        button:hover:not(:disabled) {
+            background: #663a8f;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(118, 75, 162, 0.4);
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .progress-container {
+            margin-top: 15px;
+            display: none;
+        }
+
+        .progress-container.active {
+            display: block;
+        }
+
+        .progress-bar-wrapper {
+            background: #e0e0e0;
+            border-radius: 10px;
+            height: 30px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 500;
+            font-size: 12px;
+        }
+
+        .progress-info {
+            font-size: 14px;
+            color: #666;
+        }
+
+        .selected-files {
+            margin-top: 10px;
+            padding: 10px;
+            background: white;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .file-item {
+            padding: 8px;
+            margin: 5px 0;
+            background: #f0f0f0;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .file-status {
+            font-size: 12px;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+
+        .status-pending { background: #ffeaa7; color: #d63031; }
+        .status-uploading { background: #74b9ff; color: #0984e3; }
+        .status-completed { background: #55efc4; color: #00b894; }
+        .status-failed { background: #ff7675; color: #d63031; }
+
+        .results {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e8f5e9;
+            border-radius: 6px;
+            border-left: 4px solid #4caf50;
+            display: none;
+        }
+
+        .results.active {
+            display: block;
+        }
+
+        .error {
+            margin-top: 20px;
+            padding: 15px;
+            background: #ffebee;
+            border-radius: 6px;
+            border-left: 4px solid #f44336;
+            display: none;
+            color: #c62828;
+        }
+
+        .error.active {
+            display: block;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .feature {
+            padding: 15px;
+            background: #f0f0f0;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .feature-icon {
+            font-size: 32px;
+            margin-bottom: 8px;
+        }
+
+        .feature-title {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 4px;
+        }
+
+        .feature-desc {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .resume-info {
+            margin-top: 10px;
+            padding: 10px;
+            background: #fff3cd;
+            border-radius: 4px;
+            font-size: 14px;
+            color: #856404;
+        }
+
+        /* Config Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+        }
+
+        .modal-content {
+            background: white;
+            margin: 10% auto;
+            padding: 30px;
+            border-radius: 8px;
+            width: 90%;
+            max-width: 500px;
+        }
+
+        .modal-content input {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+
+        .uploaded-file-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: white;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .uploaded-file-item a {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .uploaded-file-item a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 Production-Ready File Upload</h1>
+        <p class="subtitle">Upload images, PDFs, and CSV files with automatic retry, resume, and real-time progress tracking</p>
+
+        <!-- Configuration Section -->
+        <div class="upload-section" style="background: #fff3cd;">
+            <h2>⚙️ Configuration</h2>
+            <div style="margin-bottom: 10px;">
+                <strong>API URL:</strong> <span id="apiUrlDisplay">http://localhost:3000/api</span>
+                <button onclick="showConfigModal()" style="margin-left: 10px; padding: 6px 12px;">Configure</button>
+            </div>
+            <div>
+                <strong>API Key:</strong> <span id="apiKeyStatus">✗ Not set</span>
+            </div>
+        </div>
+
+        <!-- Uploaded Files Section -->
+        <div class="upload-section" style="background: #e8f5e9;">
+            <h2>📁 Uploaded Files</h2>
+            <button onclick="loadUploadedFiles()" style="margin-bottom: 10px;">Refresh List</button>
+            <div id="uploadedFilesList" style="max-height: 300px; overflow-y: auto;">
+                <p style="color: #666; font-size: 14px;">Click "Refresh List" to load files from server</p>
+            </div>
+        </div>
+
+        <div class="features">
+            <div class="feature">
+                <div class="feature-icon">⚡</div>
+                <div class="feature-title">Fast Upload</div>
+                <div class="feature-desc">Chunked upload for large files</div>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">🔄</div>
+                <div class="feature-title">Auto Retry</div>
+                <div class="feature-desc">Automatic retry on failure</div>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">▶️</div>
+                <div class="feature-title">Resume</div>
+                <div class="feature-desc">Resume interrupted uploads</div>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">📊</div>
+                <div class="feature-title">Real-time</div>
+                <div class="feature-desc">Live progress updates</div>
+            </div>
+        </div>
+
+        <!-- Single File Upload -->
+        <div class="upload-section">
+            <h2>📄 Single File Upload</h2>
+            <div class="file-input-wrapper">
+                <label class="file-input-label" for="singleFile">Choose File</label>
+                <input type="file" id="singleFile" accept="image/*,.pdf,.csv">
+            </div>
+            <button id="uploadSingleBtn" disabled>Upload Single File</button>
+            <div class="selected-files" id="singleFileInfo"></div>
+            <div class="progress-container" id="singleProgress">
+                <div class="progress-bar-wrapper">
+                    <div class="progress-bar" id="singleProgressBar">0%</div>
+                </div>
+                <div class="progress-info" id="singleProgressInfo">Ready to upload...</div>
+            </div>
+        </div>
+
+        <!-- Batch Upload -->
+        <div class="upload-section">
+            <h2>📚 Batch Upload (Multiple Files)</h2>
+            <div class="file-input-wrapper">
+                <label class="file-input-label" for="batchFiles">Choose Files</label>
+                <input type="file" id="batchFiles" accept="image/*,.pdf,.csv" multiple>
+            </div>
+            <button id="uploadBatchBtn" disabled>Upload Batch</button>
+            <div class="selected-files" id="batchFileInfo"></div>
+            <div class="progress-container" id="batchProgress">
+                <div class="progress-bar-wrapper">
+                    <div class="progress-bar" id="batchProgressBar">0%</div>
+                </div>
+                <div class="progress-info" id="batchProgressInfo">Ready to upload...</div>
+            </div>
+        </div>
+
+        <!-- Chunked Upload -->
+        <div class="upload-section">
+            <h2>🔧 Chunked Upload (Large Files - Resumable)</h2>
+            <div class="file-input-wrapper">
+                <label class="file-input-label" for="chunkedFile">Choose Large File</label>
+                <input type="file" id="chunkedFile" accept="image/*,.pdf,.csv">
+            </div>
+            <button id="uploadChunkedBtn" disabled>Upload with Chunking</button>
+            <button id="resumeChunkedBtn" disabled>Resume Upload</button>
+            <div class="selected-files" id="chunkedFileInfo"></div>
+            <div class="resume-info" id="resumeInfo" style="display: none;"></div>
+            <div class="progress-container" id="chunkedProgress">
+                <div class="progress-bar-wrapper">
+                    <div class="progress-bar" id="chunkedProgressBar">0%</div>
+                </div>
+                <div class="progress-info" id="chunkedProgressInfo">Ready to upload...</div>
+            </div>
+        </div>
+
+        <div class="results" id="results"></div>
+        <div class="error" id="error"></div>
+    </div>
+
+    <!-- Config Modal -->
+    <div id="configModal" class="modal">
+        <div class="modal-content">
+            <h2>Configuration</h2>
+            <label>API URL:</label>
+            <input type="text" id="apiUrlInput" placeholder="http://localhost:3000/api">
+            <label>API Key:</label>
+            <input type="password" id="apiKeyInput" placeholder="your-api-key">
+            <label>Socket URL:</label>
+            <input type="text" id="socketUrlInput" placeholder="http://localhost:3000">
+            <div style="margin-top: 20px;">
+                <button onclick="saveConfig()">Save & Reconnect</button>
+                <button onclick="closeConfigModal()" style="background: #ccc;">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration - can be overridden via URL params or localStorage
+        const getConfig = () => ({
+            apiUrl: new URLSearchParams(window.location.search).get('apiUrl') || 
+                    localStorage.getItem('apiUrl') || 
+                    'http://localhost:3000/api',
+            apiKey: localStorage.getItem('apiKey') || '',
+            socketUrl: new URLSearchParams(window.location.search).get('socketUrl') || 
+                       localStorage.getItem('socketUrl') || 
+                       'http://localhost:3000',
+        });
+
+        let uploadClient = null;
+
+        // Initialize client with config
+        function initClient() {
+            const config = getConfig();
+            uploadClient = new UploadClient({
+                apiUrl: config.apiUrl,
+                apiKey: config.apiKey,
+                enableWebSocket: true,
+                socketUrl: config.socketUrl,
+                chunkSize: 512 * 1024 // 512KB chunks for demo
+            });
+            
+            // Update UI to show connection status
+            document.getElementById('apiUrlDisplay').textContent = config.apiUrl;
+            document.getElementById('apiKeyStatus').textContent = config.apiKey ? '✓ Set' : '✗ Not set';
+        }
+
+        // Initialize on load
+        initClient();
+
+        let currentChunkedUploadId = null;
+
+        // Single file upload
+        const singleFileInput = document.getElementById('singleFile');
+        const uploadSingleBtn = document.getElementById('uploadSingleBtn');
+        const singleFileInfo = document.getElementById('singleFileInfo');
+        const singleProgress = document.getElementById('singleProgress');
+        const singleProgressBar = document.getElementById('singleProgressBar');
+        const singleProgressInfo = document.getElementById('singleProgressInfo');
+
+        singleFileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                const file = e.target.files[0];
+                singleFileInfo.innerHTML = `<div class="file-item">
+                    <span>${file.name} (${formatFileSize(file.size)})</span>
+                    <span class="file-status status-pending">Pending</span>
+                </div>`;
+                uploadSingleBtn.disabled = false;
+            }
+        });
+
+        uploadSingleBtn.addEventListener('click', async () => {
+            const file = singleFileInput.files[0];
+            if (!file) return;
+
+            uploadSingleBtn.disabled = true;
+            singleProgress.classList.add('active');
+            hideMessages();
+
+            try {
+                const result = await uploadClient.uploadSingle(file, {
+                    onProgress: (progress) => {
+                        updateProgress(singleProgressBar, singleProgressInfo, progress);
+                    }
+                });
+
+                showResults(`File uploaded successfully! Upload ID: ${result.data.uploadId}`);
+                singleFileInput.value = '';
+                singleFileInfo.innerHTML = '';
+            } catch (error) {
+                showError(`Upload failed: ${error.message}`);
+            } finally {
+                uploadSingleBtn.disabled = false;
+                setTimeout(() => singleProgress.classList.remove('active'), 2000);
+            }
+        });
+
+        // Batch upload
+        const batchFilesInput = document.getElementById('batchFiles');
+        const uploadBatchBtn = document.getElementById('uploadBatchBtn');
+        const batchFileInfo = document.getElementById('batchFileInfo');
+        const batchProgress = document.getElementById('batchProgress');
+        const batchProgressBar = document.getElementById('batchProgressBar');
+        const batchProgressInfo = document.getElementById('batchProgressInfo');
+
+        batchFilesInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                let html = '';
+                for (let file of e.target.files) {
+                    html += `<div class="file-item">
+                        <span>${file.name} (${formatFileSize(file.size)})</span>
+                        <span class="file-status status-pending">Pending</span>
+                    </div>`;
+                }
+                batchFileInfo.innerHTML = html;
+                uploadBatchBtn.disabled = false;
+            }
+        });
+
+        uploadBatchBtn.addEventListener('click', async () => {
+            const files = Array.from(batchFilesInput.files);
+            if (files.length === 0) return;
+
+            uploadBatchBtn.disabled = true;
+            batchProgress.classList.add('active');
+            hideMessages();
+
+            try {
+                const result = await uploadClient.uploadBatch(files, {
+                    onProgress: (progress) => {
+                        updateProgress(batchProgressBar, batchProgressInfo, progress);
+                    }
+                });
+
+                showResults(`Batch upload completed! Successful: ${result.data.successful.length}, Failed: ${result.data.failed.length}`);
+                batchFilesInput.value = '';
+                batchFileInfo.innerHTML = '';
+            } catch (error) {
+                showError(`Batch upload failed: ${error.message}`);
+            } finally {
+                uploadBatchBtn.disabled = false;
+                setTimeout(() => batchProgress.classList.remove('active'), 2000);
+            }
+        });
+
+        // Chunked upload
+        const chunkedFileInput = document.getElementById('chunkedFile');
+        const uploadChunkedBtn = document.getElementById('uploadChunkedBtn');
+        const resumeChunkedBtn = document.getElementById('resumeChunkedBtn');
+        const chunkedFileInfo = document.getElementById('chunkedFileInfo');
+        const resumeInfo = document.getElementById('resumeInfo');
+        const chunkedProgress = document.getElementById('chunkedProgress');
+        const chunkedProgressBar = document.getElementById('chunkedProgressBar');
+        const chunkedProgressInfo = document.getElementById('chunkedProgressInfo');
+
+        chunkedFileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                const file = e.target.files[0];
+                chunkedFileInfo.innerHTML = `<div class="file-item">
+                    <span>${file.name} (${formatFileSize(file.size)})</span>
+                    <span class="file-status status-pending">Pending</span>
+                </div>`;
+                uploadChunkedBtn.disabled = false;
+                resumeChunkedBtn.disabled = true;
+            }
+        });
+
+        uploadChunkedBtn.addEventListener('click', async () => {
+            const file = chunkedFileInput.files[0];
+            if (!file) return;
+
+            uploadChunkedBtn.disabled = true;
+            chunkedProgress.classList.add('active');
+            hideMessages();
+
+            try {
+                const result = await uploadClient.uploadChunked(file, {
+                    onProgress: (progress) => {
+                        updateProgress(chunkedProgressBar, chunkedProgressInfo, progress);
+                        if (progress.status === 'uploading') {
+                            chunkedProgressInfo.textContent = `Uploading chunk ${progress.chunkIndex + 1} of ${progress.totalChunks}`;
+                        }
+                    },
+                    onError: (error) => {
+                        currentChunkedUploadId = error.uploadId;
+                        resumeChunkedBtn.disabled = false;
+                        resumeInfo.style.display = 'block';
+                        resumeInfo.textContent = `Upload interrupted. Click "Resume Upload" to continue. Upload ID: ${error.uploadId}`;
+                    }
+                });
+
+                currentChunkedUploadId = null;
+                showResults(`Chunked upload completed! Upload ID: ${result.uploadId}`);
+                chunkedFileInput.value = '';
+                chunkedFileInfo.innerHTML = '';
+                resumeInfo.style.display = 'none';
+            } catch (error) {
+                showError(`Chunked upload failed: ${error.message}`);
+            } finally {
+                uploadChunkedBtn.disabled = false;
+                setTimeout(() => chunkedProgress.classList.remove('active'), 2000);
+            }
+        });
+
+        resumeChunkedBtn.addEventListener('click', async () => {
+            const file = chunkedFileInput.files[0];
+            if (!file || !currentChunkedUploadId) return;
+
+            resumeChunkedBtn.disabled = true;
+            chunkedProgress.classList.add('active');
+            hideMessages();
+
+            try {
+                const result = await uploadClient.uploadChunked(file, {
+                    uploadId: currentChunkedUploadId,
+                    resume: true,
+                    onProgress: (progress) => {
+                        updateProgress(chunkedProgressBar, chunkedProgressInfo, progress);
+                        if (progress.status === 'uploading') {
+                            chunkedProgressInfo.textContent = `Resuming - Chunk ${progress.chunkIndex + 1} of ${progress.totalChunks}`;
+                        }
+                    }
+                });
+
+                currentChunkedUploadId = null;
+                showResults(`Resume completed! Upload ID: ${result.uploadId}`);
+                chunkedFileInput.value = '';
+                chunkedFileInfo.innerHTML = '';
+                resumeInfo.style.display = 'none';
+            } catch (error) {
+                showError(`Resume failed: ${error.message}`);
+            } finally {
+                resumeChunkedBtn.disabled = false;
+                setTimeout(() => chunkedProgress.classList.remove('active'), 2000);
+            }
+        });
+
+        // Utility functions
+        function updateProgress(progressBar, progressInfo, progress) {
+            const percentage = Math.round(progress.progress);
+            progressBar.style.width = `${percentage}%`;
+            progressBar.textContent = `${percentage}%`;
+            
+            if (progress.status) {
+                progressInfo.textContent = `Status: ${progress.status}`;
+            }
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+        }
+
+        function showResults(message) {
+            const results = document.getElementById('results');
+            results.textContent = message;
+            results.classList.add('active');
+        }
+
+        function showError(message) {
+            const error = document.getElementById('error');
+            error.textContent = message;
+            error.classList.add('active');
+        }
+
+        function hideMessages() {
+            document.getElementById('results').classList.remove('active');
+            document.getElementById('error').classList.remove('active');
+        }
+
+        // Config modal functions
+        function showConfigModal() {
+            const config = getConfig();
+            document.getElementById('apiUrlInput').value = config.apiUrl;
+            document.getElementById('apiKeyInput').value = config.apiKey;
+            document.getElementById('socketUrlInput').value = config.socketUrl;
+            document.getElementById('configModal').style.display = 'block';
+        }
+
+        function closeConfigModal() {
+            document.getElementById('configModal').style.display = 'none';
+        }
+
+        function saveConfig() {
+            const apiUrl = document.getElementById('apiUrlInput').value.trim();
+            const apiKey = document.getElementById('apiKeyInput').value.trim();
+            const socketUrl = document.getElementById('socketUrlInput').value.trim();
+
+            if (apiUrl) localStorage.setItem('apiUrl', apiUrl);
+            if (apiKey) localStorage.setItem('apiKey', apiKey);
+            if (socketUrl) localStorage.setItem('socketUrl', socketUrl);
+
+            closeConfigModal();
+            initClient();
+            showResults('Configuration saved! Client reconnected.');
+        }
+
+        // Load uploaded files from server
+        async function loadUploadedFiles() {
+            const config = getConfig();
+            const listDiv = document.getElementById('uploadedFilesList');
+            
+            if (!config.apiKey) {
+                listDiv.innerHTML = '<p style="color: #d63031;">⚠️ Please configure your API key first</p>';
+                return;
+            }
+
+            listDiv.innerHTML = '<p style="color: #666;">Loading...</p>';
+
+            try {
+                // Note: This endpoint needs to be implemented on the backend
+                const response = await fetch(`${config.apiUrl}/files`, {
+                    headers: {
+                        'Authorization': `Bearer ${config.apiKey}`
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                const data = await response.json();
+                
+                if (!data.files || data.files.length === 0) {
+                    listDiv.innerHTML = '<p style="color: #666;">No files uploaded yet</p>';
+                    return;
+                }
+
+                let html = '';
+                for (const file of data.files) {
+                    html += `<div class="uploaded-file-item">
+                        <div>
+                            <strong>${file.name}</strong><br>
+                            <small style="color: #666;">${formatFileSize(file.size)} • ${file.category || 'unknown'} • ${new Date(file.uploadedAt).toLocaleString()}</small>
+                        </div>
+                        <div>
+                            ${file.url ? `<a href="${file.url}" target="_blank">View</a>` : '<span style="color: #999;">No URL</span>'}
+                        </div>
+                    </div>`;
+                }
+                listDiv.innerHTML = html;
+            } catch (error) {
+                listDiv.innerHTML = `<p style="color: #d63031;">⚠️ Error loading files: ${error.message}</p>
+                    <p style="color: #666; font-size: 12px; margin-top: 10px;">Note: The /api/files endpoint needs to be implemented on the backend to list uploaded files from S3.</p>`;
+            }
+        }
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const modal = document.getElementById('configModal');
+            if (event.target === modal) {
+                closeConfigModal();
+            }
+        }
+    </script>
+</body>
+</html>

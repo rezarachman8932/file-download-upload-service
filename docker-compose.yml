@@ -1,0 +1,47 @@
+version: '3.9'
+
+# ── Production compose ─────────────────────────────────────────────────────────
+# Usage:
+#   docker compose up -d
+#   docker compose logs -f upload-service
+
+services:
+  upload-service:
+    build: .
+    image: file-upload-service:2.0
+    container_name: upload-service
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env                 # copy .env.example → .env and fill values
+    environment:
+      NODE_ENV: production
+      UPLOAD_DIR: /data/uploads
+      TEMP_DIR:   /data/uploads/temp
+      REDIS_URL:  redis://redis:6379
+    volumes:
+      - upload_data:/data/uploads
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:         ["CMD", "wget", "-qO-", "http://localhost:3000/api/health"]
+      interval:     30s
+      timeout:      5s
+      retries:      3
+      start_period: 15s
+
+  redis:
+    image: redis:7-alpine
+    container_name: upload-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru --save ""
+    healthcheck:
+      test:     ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout:  3s
+      retries:  5
+
+volumes:
+  upload_data:
+    driver: local
