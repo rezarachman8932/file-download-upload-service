@@ -29,8 +29,16 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key'],
 }));
 app.use(compression());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Skip body parsers for multipart routes - multer handles those
+app.use((req, res, next) => {
+  const isMultipart = req.headers['content-type']?.includes('multipart/form-data');
+  if (isMultipart) {
+    return next();
+  }
+  express.json()(req, res, () => {
+    express.urlencoded({ extended: true })(req, res, next);
+  });
+});
 
 // HTTP request logging
 app.use((req, res, next) => {

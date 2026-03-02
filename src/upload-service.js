@@ -11,6 +11,12 @@ const { pipeline } = require('stream/promises');
 const logger = require('./utils/logger');
 const { scan: virusScan } = require('./utils/virusScanner');
 
+// Conditionally load S3 storage if enabled
+let S3Storage = null;
+if (process.env.USE_S3_STORAGE === 'true') {
+  S3Storage = require('./storage/s3Storage');
+}
+
 // ── Config ─────────────────────────────────────────────────────────────────
 
 const DEFAULT_CONFIG = {
@@ -71,6 +77,7 @@ const DEFAULT_CONFIG = {
     text: [
       'text/plain', 'text/html', 'text/xml',
       'application/json', 'application/xml', 'text/markdown',
+      'application/octet-stream',  // fallback for unknown text files
     ],
   },
 };
@@ -81,6 +88,19 @@ class UploadService extends EventEmitter {
   constructor(config = {}) {
     super();
     this.config = { ...DEFAULT_CONFIG, ...config };
+    
+    // Initialize S3 storage if enabled
+    if (process.env.USE_S3_STORAGE === 'true' && S3Storage) {
+      this.s3Storage = new S3Storage({
+        bucket: process.env.AWS_S3_BUCKET,
+        region: process.env.AWS_REGION,
+      });
+      logger.info('S3 storage enabled');
+    } else {
+      this.s3Storage = null;
+      logger.info('Local filesystem storage enabled');
+    }
+    
     this._ready = this._init();
   }
 
@@ -201,6 +221,33 @@ class UploadService extends EventEmitter {
   }
 
   async moveToFinalDestination(file, meta, attempt = 1) {
+    // If S3 is enabled, upload to S3 instead of local filesystem
+    if (this.s3Storage) {
+      try {
+        const key = this.s3Storage.generateKey(meta.category, file.filename);
+        const fileBuffer = await fs.readFile(file.path);
+        
+        await this.s3Storage.uploadFile(fileBuffer, key, {
+          originalName: meta.originalName,
+          mimetype: meta.mimetype,
+          uploadId: meta.uploadId,
+        });
+        
+        // Clean up temp file
+        await fs.unlink(file.path).catch(() => {});
+        
+        logger.info({ key, bucket: this.s3Storage.bucket }, 'File uploaded to S3');
+        return `s3://${this.s3Storage.bucket}/${key}`;
+      } catch (err) {
+        if (attempt < this.config.maxRetries) {
+          await this.sleep(this.config.retryDelay * Math.pow(2, attempt - 1));
+          return this.moveToFinalDestination(file, meta, attempt + 1);
+        }
+        throw new Error(`Failed to upload to S3 after ${attempt} attempts: ${err.message}`);
+      }
+    }
+    
+    // Local filesystem storage (original behavior)
     const dir  = path.join(this.config.uploadDir, meta.category);
     await fs.mkdir(dir, { recursive: true });
     const dest = path.join(dir, file.filename);

@@ -33,12 +33,9 @@ module.exports = function createUploadRoutes(uploadService, chunkStore) {
     });
   });
 
-  // Apply auth + rate-limit to all upload endpoints
-  router.use('/upload', authenticate, uploadLimiter);
-
   // ── Single upload ────────────────────────────────────────────────────────
 
-  router.post('/upload/single', upload.single('file'), async (req, res) => {
+  router.post('/upload/single', authenticate, uploadLimiter, upload.single('file'), async (req, res) => {
     if (!req.file) {
       return res.status(400).json({ success: false, error: 'No file uploaded' });
     }
@@ -54,7 +51,7 @@ module.exports = function createUploadRoutes(uploadService, chunkStore) {
 
   // ── Batch upload ─────────────────────────────────────────────────────────
 
-  router.post('/upload/batch', upload.array('files', uploadService.config.maxFiles), async (req, res) => {
+  router.post('/upload/batch', authenticate, uploadLimiter, upload.array('files', uploadService.config.maxFiles), async (req, res) => {
     if (!req.files?.length) {
       return res.status(400).json({ success: false, error: 'No files uploaded' });
     }
@@ -69,14 +66,14 @@ module.exports = function createUploadRoutes(uploadService, chunkStore) {
 
   // ── Upload status ────────────────────────────────────────────────────────
 
-  router.get('/upload/status/:uploadId', (req, res) => {
+  router.get('/upload/status/:uploadId', authenticate, (req, res) => {
     const status = uploadService.getUploadStatus(req.params.uploadId);
     res.json({ success: true, data: status });
   });
 
   // ── List uploaded files (requires S3 integration) ────────────────────────
 
-  router.get('/files', async (req, res) => {
+  router.get('/files', authenticate, async (req, res) => {
     try {
       // Check if S3 storage is enabled
       if (!uploadService.s3Storage) {
@@ -113,7 +110,7 @@ module.exports = function createUploadRoutes(uploadService, chunkStore) {
 
   // ── Get presigned URL for file download ──────────────────────────────────
 
-  router.get('/files/:key(*)/url', async (req, res) => {
+  router.get('/files/:key(*)/url', authenticate, async (req, res) => {
     try {
       if (!uploadService.s3Storage) {
         return res.status(501).json({ 
@@ -149,7 +146,7 @@ module.exports = function createUploadRoutes(uploadService, chunkStore) {
 
   // ── Chunked upload: Init ─────────────────────────────────────────────────
 
-  router.post('/upload/chunked/init', initLimiter, express.json(), async (req, res) => {
+  router.post('/upload/chunked/init', authenticate, initLimiter, express.json(), async (req, res) => {
     const { filename, fileSize, mimeType, totalChunks } = req.body || {};
 
     if (!filename || !fileSize || !mimeType || !totalChunks) {
@@ -196,6 +193,8 @@ module.exports = function createUploadRoutes(uploadService, chunkStore) {
 
   router.post(
     '/upload/chunked/:uploadId/chunk/:chunkIndex',
+    authenticate,
+    uploadLimiter,
     upload.single('chunk'),
     async (req, res) => {
       const { uploadId } = req.params;
@@ -257,7 +256,7 @@ module.exports = function createUploadRoutes(uploadService, chunkStore) {
 
   // ── Chunked upload: Complete ─────────────────────────────────────────────
 
-  router.post('/upload/chunked/:uploadId/complete', async (req, res) => {
+  router.post('/upload/chunked/:uploadId/complete', authenticate, uploadLimiter, async (req, res) => {
     const { uploadId } = req.params;
     const log = logger.child({ uploadId });
 
@@ -328,7 +327,7 @@ module.exports = function createUploadRoutes(uploadService, chunkStore) {
 
   // ── Chunked upload: Status (for resume) ─────────────────────────────────
 
-  router.get('/upload/chunked/:uploadId/status', async (req, res) => {
+  router.get('/upload/chunked/:uploadId/status', authenticate, async (req, res) => {
     const session = await chunkStore.get(req.params.uploadId);
     if (!session) {
       return res.status(404).json({ success: false, error: 'Upload session not found or expired' });
