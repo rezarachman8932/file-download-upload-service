@@ -30,4 +30,14 @@ const initLimiter = rateLimit({
   message: { success: false, error: 'Too many upload sessions initiated.' },
 });
 
-module.exports = { uploadLimiter, initLimiter };
+const maxDownloads = parseInt(process.env.RATE_LIMIT_MAX_DOWNLOADS) || 200;
+
+const downloadLimiter = rateLimit({
+  windowMs,
+  max: maxDownloads,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many download requests — please slow down.' },
+});
+
+module.exports = { uploadLimiter, initLimiter, downloadLimiter };

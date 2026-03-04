@@ -12,8 +12,11 @@ const { Server } = require('socket.io');
 const logger          = require('./utils/logger');
 const { initClamAV }  = require('./utils/virusScanner');
 const UploadService   = require('./upload-service');
+const DownloadService = require('./download-service');
 const createRoutes    = require('./upload-routes');
+const createDownloadRoutes = require('./download-routes');
 const { createChunkStore } = require('./storage/chunkStore');
+const S3Storage       = require('./storage/s3Storage');
 
 // ── App setup ──────────────────────────────────────────────────────────────
 
@@ -31,10 +34,14 @@ app.use(cors({
 app.use(compression());
 // Skip body parsers for multipart routes - multer handles those
 app.use((req, res, next) => {
-  const isMultipart = req.headers['content-type']?.includes('multipart/form-data');
+  const contentType = req.headers['content-type'] || '';
+  const isMultipart = contentType.includes('multipart/form-data');
+  
   if (isMultipart) {
+    logger.debug({ contentType, path: req.path }, 'Multipart request detected, skipping body parser');
     return next();
   }
+  
   express.json()(req, res, () => {
     express.urlencoded({ extended: true })(req, res, next);
   });
@@ -58,9 +65,14 @@ app.use((req, res, next) => {
 // ── WebSocket ──────────────────────────────────────────────────────────────
 
 const io = new Server(server, {
-  cors: { origin: process.env.CORS_ORIGIN || '*', methods: ['GET', 'POST'] },
+  cors: { 
+    origin: process.env.CORS_ORIGIN || '*',
+    methods: ['GET', 'POST'],
+    credentials: true,
+  },
   pingTimeout:  20000,
   pingInterval: 25000,
+  allowEIO3: true, // Allow older clients
 });
 
 io.on('connection', socket => {
@@ -82,8 +94,21 @@ async function bootstrap() {
   // Initialize services
   await initClamAV();
 
+  const useS3 = process.env.USE_S3_STORAGE === 'true';
+  let s3Storage = null;
+
+  if (useS3) {
+    s3Storage = new S3Storage();
+  }
+
   const uploadService = new UploadService();
   await uploadService._ready;
+
+  const downloadService = new DownloadService({
+    useS3,
+    s3Storage,
+    uploadDir: uploadService.config.uploadDir,
+  });
 
   const chunkStore = await createChunkStore();
 
@@ -103,6 +128,7 @@ async function bootstrap() {
   // ── Routes ─────────────────────────────────────────────────────────────
 
   app.use('/api', createRoutes(uploadService, chunkStore));
+  app.use('/api', createDownloadRoutes(downloadService));
 
   app.get('/', (req, res) => {
     res.json({
@@ -123,6 +149,8 @@ async function bootstrap() {
         chunkedChunk:    'POST /api/upload/chunked/:uploadId/chunk/:chunkIndex',
         chunkedComplete: 'POST /api/upload/chunked/:uploadId/complete',
         chunkedStatus:   'GET  /api/upload/chunked/:uploadId/status',
+        download:        'GET  /api/download/:category/:filename',
+        downloadInfo:    'GET  /api/download/info/:category/:filename',
       },
     });
   });
@@ -156,7 +184,7 @@ async function bootstrap() {
 ╚════════════════════════════════════════╝
   `);
 
-  return { server, uploadService, chunkStore };
+  return { server, uploadService, downloadService, chunkStore };
 }
 
 // ── Graceful shutdown ──────────────────────────────────────────────────────

@@ -23,16 +23,32 @@ class S3Storage {
       throw new Error('AWS_S3_BUCKET environment variable is required');
     }
 
-    this.client = new S3Client({
+    const clientConfig = {
       region: this.region,
       requestHandler: new NodeHttpHandler({
         connectionTimeout: 5000,
         socketTimeout: 30000,
-        maxSockets: 50 // Connection pool
+        maxSockets: 50
       })
-    });
+    };
 
-    logger.info({ bucket: this.bucket, region: this.region }, 'S3 storage initialized');
+    // LocalStack support
+    if (process.env.AWS_ENDPOINT) {
+      clientConfig.endpoint = process.env.AWS_ENDPOINT;
+      clientConfig.forcePathStyle = true; // Required for LocalStack
+      clientConfig.credentials = {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID || 'test',
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || 'test'
+      };
+    }
+
+    this.client = new S3Client(clientConfig);
+
+    logger.info({ 
+      bucket: this.bucket, 
+      region: this.region,
+      endpoint: process.env.AWS_ENDPOINT || 'AWS'
+    }, 'S3 storage initialized');
   }
 
   /**
@@ -88,10 +104,11 @@ class S3Storage {
   /**
    * Get a presigned URL for downloading a file
    */
-  async getPresignedUrl(key, expiresIn = 3600) {
+  async getPresignedUrl(key, expiresIn = 3600, inline = false) {
     const command = new GetObjectCommand({
       Bucket: this.bucket,
-      Key: key
+      Key: key,
+      ResponseContentDisposition: inline ? 'inline' : 'attachment'
     });
 
     try {

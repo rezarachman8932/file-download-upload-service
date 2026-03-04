@@ -133,6 +133,7 @@ class UploadService extends EventEmitter {
       },
       fileFilter: (req, file, cb) => {
         if (!this.validateFileType(file.mimetype)) {
+          logger.warn({ mimetype: file.mimetype, filename: file.originalname }, 'File type rejected');
           return cb(new Error(`File type not allowed: ${file.mimetype}`), false);
         }
         cb(null, true);

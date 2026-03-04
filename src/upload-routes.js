@@ -37,7 +37,12 @@ module.exports = function createUploadRoutes(uploadService, chunkStore) {
 
   router.post('/upload/single', authenticate, uploadLimiter, upload.single('file'), async (req, res) => {
     if (!req.file) {
-      return res.status(400).json({ success: false, error: 'No file uploaded' });
+      logger.warn({ 
+        body: Object.keys(req.body), 
+        files: req.files,
+        headers: req.headers['content-type']
+      }, 'No file in request');
+      return res.status(400).json({ success: false, error: 'No file uploaded. Ensure field name is "file" and file type is allowed.' });
     }
     try {
       const uploadId = req.uploadId || uploadService.generateUploadId();
