@@ -1,6 +1,6 @@
 # File Upload Service v2.0
 
-Production-ready file upload service for Node.js. Supports single, batch, and resumable chunked uploads with WebSocket progress, authentication, rate limiting, virus scanning, and Redis-backed session state.
+Production-ready file upload and download service for Node.js. Supports single, batch, and resumable chunked uploads with WebSocket progress, plus secure downloads with S3 presigned URLs, authentication, rate limiting, virus scanning, and Redis-backed session state.
 
 ---
 
@@ -14,6 +14,8 @@ Production-ready file upload service for Node.js. Supports single, batch, and re
    - [Option B: Bare metal / local](#option-b-bare-metal--local)
    - [Environment variables](#environment-variables)
 5. [API Reference](#5-api-reference)
+   - [Upload APIs](#upload-apis)
+   - [Download APIs](#download-apis)
 6. [Client Library](#6-client-library)
 7. [Test Guide](#7-test-guide)
 8. [Production Checklist](#8-production-checklist)
@@ -189,10 +191,13 @@ Copy `.env.example` to `.env` and adjust. All values are optional — defaults a
 | `RATE_LIMIT_WINDOW_MS` | `900000` | Rate limit window (15 min) |
 | `RATE_LIMIT_MAX_REQUESTS` | `100` | Requests per window per IP |
 | `RATE_LIMIT_MAX_INITS` | `30` | Chunked init requests per window |
+| `RATE_LIMIT_MAX_DOWNLOADS` | `200` | Download requests per window per IP |
 | `REDIS_URL` | _(empty)_ | Redis connection string, e.g. `redis://localhost:6379` |
 | `ENABLE_VIRUS_SCAN` | `false` | Enable ClamAV scanning |
 | `VIRUS_SCAN_REQUIRED` | `false` | Hard-fail if ClamAV is unavailable |
 | `CLAMAV_SOCKET` | `/var/run/clamav/clamd.ctl` | ClamAV daemon socket path |
+| `PRESIGNED_URL_EXPIRY` | `3600` | S3 presigned URL expiry in seconds |
+| `MAX_DOWNLOAD_SIZE` | `524288000` | Max download size (500 MB) |
 
 ---
 
@@ -209,7 +214,9 @@ X-API-Key: <api-key>
 
 ---
 
-### GET /api/health
+### Upload APIs
+
+#### GET /api/health
 No auth required.
 
 ```bash
@@ -323,7 +330,68 @@ Returns active upload state for in-progress single/batch uploads.
 
 ---
 
+### Download APIs
+
+For detailed documentation, see [DOWNLOAD-API.md](./DOWNLOAD-API.md).
+
+#### GET /api/download/:category/:filename
+Download a file. Returns presigned URL (S3 mode) or streams file (local mode).
+
+```bash
+curl -H "Authorization: Bearer your-key" \
+  http://localhost:3000/api/download/image/1234-photo.jpg
+```
+
+**Query parameters:**
+- `inline=true` - Display inline instead of download
+- `expiresIn=3600` - Presigned URL expiry in seconds (S3 only)
+
+**S3 mode response:**
+```json
+{
+  "success": true,
+  "data": {
+    "url": "https://bucket.s3.amazonaws.com/...",
+    "expiresIn": 3600,
+    "expiresAt": "2026-03-02T18:41:40.571Z"
+  }
+}
+```
+
+**Local mode:** Streams file with `Content-Disposition` header.
+
+**Range requests (local mode):**
+```bash
+curl -H "Range: bytes=0-1023" \
+  -H "Authorization: Bearer your-key" \
+  http://localhost:3000/api/download/video/movie.mp4
+```
+
+#### GET /api/download/info/:category/:filename
+Get file metadata without downloading.
+
+```bash
+curl -H "Authorization: Bearer your-key" \
+  http://localhost:3000/api/download/info/image/1234-photo.jpg
+```
+
+```json
+{
+  "success": true,
+  "data": {
+    "fileKey": "image/1234-photo.jpg",
+    "size": 2048576,
+    "modified": "2026-03-02T10:30:00.000Z",
+    "available": true
+  }
+}
+```
+
+---
+
 ## 6. Client Library
+
+### Upload Client
 
 Include `upload-client.js` in your frontend or Node.js app.
 
@@ -365,6 +433,49 @@ const client = new UploadClient({ enableWebSocket: true });
 client.subscribeToUpload(uploadId, {
   onFileComplete: (data) => console.log('Done:', data),
 });
+```
+
+### Download Client
+
+Include `download-client.js` in your frontend or Node.js app.
+
+```javascript
+const downloadClient = new DownloadClient({
+  apiUrl: 'https://api.example.com/api',
+  apiKey: 'your-api-key',
+});
+
+// Download with progress
+const blob = await downloadClient.download('image/1234-photo.jpg', {
+  onProgress: ({ loaded, total, progress }) => {
+    console.log(`${progress.toFixed(1)}% (${loaded}/${total} bytes)`);
+  },
+  saveAs: 'my-photo.jpg', // Browser: trigger download
+});
+
+// Resume download (range request)
+const blob = await downloadClient.downloadWithResume('video/movie.mp4', {
+  startByte: 1048576, // Resume from 1 MB
+  onProgress: ({ loaded, total, progress }) => {
+    console.log(`Resumed: ${progress.toFixed(1)}%`);
+  },
+});
+
+// Batch download
+const results = await downloadClient.downloadBatch([
+  'image/photo1.jpg',
+  'image/photo2.jpg',
+  'document/report.pdf',
+], {
+  concurrency: 3,
+  onProgress: ({ fileKey, progress, completed, total }) => {
+    console.log(`${fileKey}: ${progress.toFixed(1)}%`);
+  },
+});
+
+// Get file info
+const info = await downloadClient.getFileInfo('image/photo.jpg');
+console.log(`Size: ${info.size} bytes`);
 ```
 
 ---
