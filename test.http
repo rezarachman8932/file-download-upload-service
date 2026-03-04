@@ -1,0 +1,49 @@
+# Direct
+curl http://localhost:3001/api/
+
+###
+
+# Through API Gateway
+curl http://localhost:4566/_aws/execute-api/j5brkqim2s/local/upload/api/health
+
+#################################### UPLOAD ####################################
+
+# Single upload
+curl -X POST http://localhost:3001/api/upload/single \
+  -H "Authorization: Bearer your-secret-key-1" \
+  -F "file=@/Users/rezarachman/Documents/Reza/Projects/file-upload-v2/demo.html"
+
+###
+
+# Batch upload
+curl -X POST http://localhost:3001/api/upload/batch \
+  -H "Authorization: Bearer your-secret-key-1" \
+  -F "files=@/Users/rezarachman/Documents/Reza/Projects/file-upload-v2/README.md" \
+  -F "files=@/Users/rezarachman/Documents/Reza/Projects/file-upload-v2/LOCALSTACK.md"
+
+###
+
+# Single upload
+curl -X POST http://localhost:4566/_aws/execute-api/j5brkqim2s/local/upload/api/upload/single \
+  -H "Authorization: Bearer your-secret-key-1" \
+  -F "file=@/Users/rezarachman/Documents/Reza/Projects/file-upload-v2/README.md"
+
+###
+
+# Batch upload
+curl -X POST http://localhost:4566/_aws/execute-api/j5brkqim2s/local/upload/api/upload/batch \
+  -H "Authorization: Bearer your-secret-key-1" \
+  -F "files=@/Users/rezarachman/Documents/Reza/Projects/file-upload-v2/README.md" \
+  -F "files=@/Users/rezarachman/Documents/Reza/Projects/file-upload-v2/LOCALSTACK.md"
+
+#################################### DOWNLOAD ####################################
+
+# Download file
+curl -H "Authorization: Bearer your-secret-key-1" \
+  "http://localhost:4566/_aws/execute-api/j5brkqim2s/local/upload/api/download/text/1772608563801-78857e7cf129-1772608563800-5f3328880553-LOCALSTACK.md"
+
+###
+
+# Get file info
+curl -H "Authorization: Bearer your-secret-key-1" \
+  "http://localhost:4566/_aws/execute-api/j5brkqim2s/local/upload/api/download/info/text/1772608563801-78857e7cf129-1772608563800-5f3328880553-LOCALSTACK.md"
